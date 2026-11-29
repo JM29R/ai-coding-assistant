@@ -15,6 +15,9 @@ import JMR.SDD.TicketMaster.evento.entity.EventoEstado;
 import JMR.SDD.TicketMaster.evento.entity.EventoRepository;
 import JMR.SDD.TicketMaster.evento.exception.EventoBusinessException;
 import JMR.SDD.TicketMaster.evento.exception.EventoNotFoundException;
+import JMR.SDD.TicketMaster.ticket.entity.TicketRepository;
+import JMR.SDD.TicketMaster.ticket.entity.TicketStatus;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class EventoService {
@@ -26,10 +29,13 @@ public class EventoService {
 
     private final EventoRepository eventoRepository;
     private final EventoDTOMapper eventoDTOMapper;
+    private final TicketRepository ticketRepository;
 
-    public EventoService(EventoRepository eventoRepository, EventoDTOMapper eventoDTOMapper) {
+    public EventoService(EventoRepository eventoRepository, EventoDTOMapper eventoDTOMapper,
+                         TicketRepository ticketRepository) {
         this.eventoRepository = eventoRepository;
         this.eventoDTOMapper = eventoDTOMapper;
+        this.ticketRepository = ticketRepository;
     }
 
     public EventoDTOResponse crear(EventoDTORequest request) {
@@ -44,9 +50,10 @@ public class EventoService {
         return eventoDTOMapper.toResponse(guardado);
     }
 
+    @Transactional
     public EventoDTOResponse publicar(Long id) {
         LocalDateTime ahora = LocalDateTime.now();
-        Evento evento = buscarEntidad(id);
+        Evento evento = buscarEntidadParaActualizacion(id);
         if (evento.getEstado() != EventoEstado.BORRADOR) {
             throw new EventoBusinessException("Solo se puede publicar un evento en estado Borrador");
         }
@@ -55,11 +62,13 @@ public class EventoService {
         }
         evento.setEstado(EventoEstado.PUBLICADO);
         Evento guardado = eventoRepository.save(evento);
+        ticketRepository.actualizarEstadoDeTickets(id, TicketStatus.BORRADOR, TicketStatus.DISPONIBLE);
         return eventoDTOMapper.toResponse(guardado);
     }
 
+    @Transactional
     public MensajeEventoResponse finalizar(Long id) {
-        Evento evento = buscarEntidad(id);
+        Evento evento = buscarEntidadParaActualizacion(id);
         if (evento.getEstado() == EventoEstado.FINALIZADO) {
             return new MensajeEventoResponse(MENSAJE_YA_FINALIZADO, eventoDTOMapper.toResponse(evento));
         }
@@ -68,11 +77,13 @@ public class EventoService {
         }
         evento.setEstado(EventoEstado.FINALIZADO);
         Evento guardado = eventoRepository.save(evento);
+        ticketRepository.finalizarTicketsDeEvento(id, TicketStatus.FINALIZADO, TicketStatus.ELIMINADO);
         return new MensajeEventoResponse(MENSAJE_FINALIZADO, eventoDTOMapper.toResponse(guardado));
     }
 
+    @Transactional
     public MensajeEventoResponse cancelar(Long id) {
-        Evento evento = buscarEntidad(id);
+        Evento evento = buscarEntidadParaActualizacion(id);
         if (evento.getEstado() == EventoEstado.CANCELADO) {
             return new MensajeEventoResponse(MENSAJE_YA_CANCELADO, eventoDTOMapper.toResponse(evento));
         }
@@ -100,6 +111,11 @@ public class EventoService {
 
     private Evento buscarEntidad(Long id) {
         return eventoRepository.findById(id)
+                .orElseThrow(() -> new EventoNotFoundException("Evento no encontrado con id " + id));
+    }
+
+    private Evento buscarEntidadParaActualizacion(Long id) {
+        return eventoRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new EventoNotFoundException("Evento no encontrado con id " + id));
     }
 

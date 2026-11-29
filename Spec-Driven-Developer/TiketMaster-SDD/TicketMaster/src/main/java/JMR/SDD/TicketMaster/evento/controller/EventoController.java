@@ -9,7 +9,6 @@ import JMR.SDD.TicketMaster.evento.controller.DTOs.MensajeEventoResponse;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,9 +40,14 @@ public class EventoController {
         return ResponseEntity.ok(eventoService.publicar(id));
     }
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<MensajeEventoResponse> darDeBaja(@PathVariable Long id) {
-        return ResponseEntity.ok(eventoService.darDeBaja(id));
+    @PostMapping("/finalizar/{id}")
+    public ResponseEntity<MensajeEventoResponse> finalizar(@PathVariable Long id) {
+        return ResponseEntity.ok(eventoService.finalizar(id));
+    }
+
+    @PostMapping("/cancelar/{id}")
+    public ResponseEntity<MensajeEventoResponse> cancelar(@PathVariable Long id) {
+        return ResponseEntity.ok(eventoService.cancelar(id));
     }
 
     @GetMapping
@@ -57,18 +61,14 @@ public class EventoController {
         return ResponseEntity.ok(eventoService.listar(estado, desde, hasta, titulo));
     }
 
-    @GetMapping("/todos")
-    public ResponseEntity<List<EventoDTOResponse>> listarTodos() {
-        return ResponseEntity.ok(eventoService.listarTodos());
-    }
-
-    @GetMapping("/eliminados")
-    public ResponseEntity<List<EventoDTOResponse>> listarEliminados() {
-        return ResponseEntity.ok(eventoService.listarEliminados());
-    }
-
     @GetMapping("/{id}")
     public ResponseEntity<EventoDTOResponse> buscarPorId(@PathVariable Long id) {
         return ResponseEntity.ok(eventoService.buscarPorId(id));
+    }
+
+    @GetMapping("/listAll")
+    public ResponseEntity<List<EventoDTOResponse>> listar() {
+
+        return ResponseEntity.ok(eventoService.listAll());
     }
 }

@@ -407,3 +407,263 @@ List<EventoDTOResponse> listarEliminados();
 - [x] No se creó entidad Ticket ni autenticación.
 - [x] No se modificaron `pom.xml`, `application.properties`, migraciones existentes ni zonas protegidas.
 - [x] Se señaló cualquier decisión tomada sin spec o plan.
+
+---
+
+## Fase 7 — Simplificación de estados (2026-11-27)
+
+> Esta fase reemplaza las reglas de estado de las fases anteriores.
+> En esta iteración se actualizaron los `.md`, el código Java y la migración; la compilación terminó sin errores.
+> Supersede, en lo que respecta a estados: CA-08, CA-10 a CA-14, CA-17, CA-19 a CA-21; y los pasos de T00b, T01 (CHECK), T02 (enum), T04 (query), T06 (response), T08 (mapper), T11 (service) y T12/T15 (rutas y listados).
+
+### Objetivo
+
+Dejar el Evento con tres estados declarados —Borrador, Publicado y Finalizado—, eliminar los estados calculados y la baja lógica, y alinear la spec de Ticket con la finalización manual del Evento.
+
+### Depende de
+
+T15.
+
+### Archivos
+
+- Documentación: `spec-Evento.md`, `plan-Evento.md`, `spec-Tickets.md`, `task-Evento.md`.
+- Código: `V1__create_table_eventos.sql`, `EventoEstado.java`, `EventoRepository.java`, `EventoDTOMapper.java`, `EventoService.java`, `EventoController.java`.
+
+### Nuevo modelo
+
+| Aspecto | Decisión |
+| --- | --- |
+| Estados del Evento | `BORRADOR`, `PUBLICADO`, `FINALIZADO` |
+| Publicar | `BORRADOR` → `PUBLICADO`; exige inicio futuro |
+| Finalizar | `BORRADOR` o `PUBLICADO` → `FINALIZADO`; idempotente |
+| Estados calculados | No existen |
+| Cancelado / Eliminado | No existen en el Evento; no hay baja lógica |
+| Tickets | Evento `BORRADOR` → ticket `BORRADOR`; Evento `PUBLICADO` → ticket `DISPONIBLE`; Evento `FINALIZADO` → se rechaza |
+| Al publicar | Tickets `BORRADOR` → `DISPONIBLE` |
+| Al finalizar | Tickets no `ELIMINADO` → `FINALIZADO`; los `ELIMINADO` quedan igual |
+| Listado | Incluye los tres estados; sin `/eventos/eliminados` ni `/eventos/todos` |
+
+### Tabla de supersesión
+
+| Anterior | Nuevo |
+| --- | --- |
+| CA-08 Publicar Publicado/Eliminado | CA-31 Publicar Publicado/Finalizado |
+| CA-10 Listado sin Eliminados | CA-27 Listado con los tres estados |
+| CA-11/12/13 Estados calculados | CA-28 Publicado se mantiene hasta Finalizar |
+| CA-14 Consulta de eliminados | Se elimina |
+| CA-17 Baja → Eliminado | CA-24/25 Finalizar → Finalizado |
+| CA-19 Ticket en Eliminado | CA-29 Ticket en Finalizado |
+| CA-20 Ticket en Finalizado calculado | CA-29 Ticket en Finalizado declarado |
+| CA-21 Doble baja | CA-26 Doble finalización |
+| T00b Filtro Eliminado | Se elimina |
+| T01 CHECK 4 estados | T17 CHECK 3 estados |
+| T02 Enum 4 estados | T17 Enum 3 estados |
+| T04 Query con `estadoEfectivo`/`ahora` | T17 Query simple |
+| T06 Response 6 estados | T17 Response 3 estados |
+| T08 Mapper calculado | T17 Mapper directo |
+| T11 `darDeBaja`/`listarEliminados` | T17 `finalizar` |
+| T12/T15 DELETE/eliminados/todos | T17 `finalizar`, sin esas rutas |
+
+> CA-01 a CA-07, CA-09, CA-15, CA-16 y CA-22/CA-23 se mantienen con las adaptaciones de estado. CA-18 se mantiene, ahora ligado a la finalización manual del Evento.
+
+### T16 — Documentación
+
+- **Objetivo**: alinear los cuatro documentos con el nuevo modelo.
+- **Depende de**: T15.
+- **Archivos**: `spec-Evento.md`, `plan-Evento.md`, `spec-Tickets.md`, `task-Evento.md`.
+- **Pasos**:
+  - [x] `spec-Evento.md`: solo Borrador, Publicado y Finalizado; Finalizar manual; sin Eliminado, Cancelado ni estados calculados; tickets en Borrador/Publicado; sin consulta de eliminados.
+  - [x] `spec-Tickets.md`: Evento Borrador/Publicado/Finalizado; Ticket Borrador/Disponible/No disponible/Finalizado/Eliminado; creación en Borrador/Publicado; al finalizar el Evento los tickets no Eliminados pasan a Finalizado; sin Cancelado.
+  - [x] `plan-Evento.md`: decisiones, DDL, query, Service y endpoints alineados con los tres estados.
+  - [x] `task-Evento.md`: agregada esta Fase 7 con la tabla de supersesión y los nuevos CA.
+  - [x] Revisar que los cuatro documentos digan lo mismo sobre estados y finalización.
+- **Definition of Done**:
+  - [x] Los cuatro `.md` son coherentes entre sí.
+  - [x] En T16 no se afirmó que el código o la migración ya estaban actualizados.
+- **Cubre**: documentación de CA-24 a CA-31.
+
+### T17 — Código y migración
+
+- **Objetivo**: aplicar el nuevo modelo en el código y en la migración.
+- **Depende de**: T16.
+- **Archivos**: `V1__create_table_eventos.sql`, `EventoEstado.java`, `EventoRepository.java`, `EventoDTOMapper.java`, `EventoService.java`, `EventoController.java`.
+- **Pasos**:
+  - [x] Editar `V1__create_table_eventos.sql` para que el `CHECK` sea `('BORRADOR', 'PUBLICADO', 'FINALIZADO')`. Autorización explícita registrada; V1 nunca se aplicó.
+  - [x] Dejar `EventoEstado` con `BORRADOR`, `PUBLICADO`, `FINALIZADO`.
+  - [x] Simplificar `EventoRepository.listarConFiltros` a `(EventoEstado estado, LocalDateTime desde, LocalDateTime hasta, String titulo)`, sin `estadoEfectivo` ni `ahora`, y sin excluir estados.
+  - [x] Simplificar `EventoDTOMapper.toResponse(Evento)` y quitar el cálculo de estado efectivo.
+  - [x] Reemplazar `darDeBaja` por `finalizar(Long id)` en `EventoService`; quitar `listarEliminados()` y `listarTodos()`; dejar `normalizarEstado` con tres valores.
+  - [x] Actualizar `EventoController`: `POST /eventos/finalizar/{id}`; quitar `DELETE /eventos/{id}`, `GET /eventos/eliminados` y `GET /eventos/todos`.
+- **Definition of Done**:
+  - [x] El enum y el `CHECK` coinciden.
+  - [x] No quedan referencias a `ELIMINADO`, `CANCELADO`, `EN_CURSO` ni al estado efectivo en el código.
+  - [x] El módulo compila.
+- **Cubre**: CA-24 a CA-31.
+
+### T18 — Compilación y verificación
+
+- **Objetivo**: confirmar que el código y la documentación no se contradicen.
+- **Depende de**: T17.
+- **Comando**: `mvnw.cmd compile`.
+- **Pasos**:
+  - [x] Ejecutar `mvnw.cmd compile` desde la raíz del proyecto.
+  - [x] Buscar referencias a `ELIMINADO`, `CANCELADO` y `EN_CURSO` en `src/main` y en los documentos vigentes.
+  - [x] Corregir lo que aparezca y volver a compilar (no hubo correcciones pendientes).
+- **Definition of Done**:
+  - [x] La compilación termina sin errores.
+  - [x] No quedan referencias a los estados eliminados en el código ni en las secciones vigentes de los documentos.
+- **Cubre**: verificación técnica de CA-24 a CA-31.
+
+### Criterios de aceptación nuevos
+
+- CA-24: Finalizar un Evento en Borrador lo pasa a Finalizado, sigue visible y no cambia ningún otro dato del Evento.
+- CA-25: Finalizar un Evento en Publicado lo pasa a Finalizado, sigue visible y no cambia ningún otro dato del Evento.
+- CA-26: Finalizar un Evento ya Finalizado no cambia nada y se informa.
+- CA-27: El listado incluye Eventos en Borrador, Publicado y Finalizado; el filtro por estado devuelve solo el estado pedido.
+- CA-28: Un Evento Publicado se mantiene Publicado después de su Fin hasta que se finalice manualmente.
+- CA-29: Se pueden registrar tickets en Eventos Borrador y Publicado; en Eventos Finalizados se rechaza. **(diferido: requiere entidad Ticket)**
+- CA-30: Al finalizar un Evento, sus tickets no Eliminados pasan a Finalizado. **(diferido: requiere entidad Ticket)**
+- CA-31: Publicar un Evento Publicado o Finalizado se rechaza porque la operación solo aplica a Borrador.
+
+> CA-29 y CA-30 dependen de la futura implementación de Ticket; quedan especificados pero no verificables en esta fase.
+
+### Checklist de la Fase 7
+
+- [x] `spec-Evento.md` actualizada con tres estados y finalización manual.
+- [x] `spec-Tickets.md` actualizada con Ticket Finalizado y la cascada al finalizar el Evento.
+- [x] `plan-Evento.md` actualizado con query, Service y endpoints nuevos.
+- [x] `task-Evento.md` actualizado con esta Fase 7.
+- [x] La documentación refleja que el código y la migración ya fueron actualizados.
+- [x] Código actualizado al nuevo modelo.
+- [x] Migración V1 actualizada al `CHECK` de tres estados.
+- [x] `mvnw.cmd compile` ejecutado sin errores.
+- [x] Referencias a estados eliminados revisadas y corregidas.
+- [x] No se tocaron `pom.xml`, `application.properties` ni otras zonas protegidas.
+- [x] No se implementó la entidad Ticket.
+- [x] Se dejó constancia de que la verificación funcional con MySQL queda fuera de alcance.
+
+---
+
+## Fase 8 — Cancelación manual del Evento (2026-11-29)
+
+> Esta fase agrega el cuarto estado del Evento y su operación manual.
+> **Alcance de esta iteración: documentación y código.** `CANCELADO` quedó en el enum, el mapper, el service, el controller y el `CHECK` de V1; `mvnw.cmd compile` terminó sin errores.
+> Supersede, en lo que respecta a estados: los pasos de la Fase 7 que afirman que solo hay tres estados y que no existe Cancelado, y la fila "Cancelado / Eliminado | No existen" de su tabla de modelo.
+
+### Objetivo
+
+Permitir distinguir un Evento que terminó (`FINALIZADO`) de uno que se canceló (`CANCELADO`), con una operación manual propia y sin autenticación.
+
+### Depende de
+
+T18.
+
+### Archivos
+
+- Documentación: `spec-Evento.md`, `plan-Evento.md`, `spec-Tickets.md`, `task-Evento.md`.
+- Código: `V1__create_table_eventos.sql`, `EventoEstado.java`, `EventoDTOMapper.java`, `EventoService.java`, `EventoController.java`.
+
+### Nuevo modelo
+
+| Aspecto | Decisión |
+| --- | --- |
+| Estados del Evento | `BORRADOR`, `PUBLICADO`, `FINALIZADO`, `CANCELADO` |
+| Publicar | `BORRADOR` → `PUBLICADO`; exige inicio futuro |
+| Finalizar | `BORRADOR` o `PUBLICADO` → `FINALIZADO`; idempotente; rechaza `CANCELADO` |
+| Cancelar | `BORRADOR` o `PUBLICADO` → `CANCELADO`; idempotente; rechaza `FINALIZADO` |
+| Estados terminales | `FINALIZADO` y `CANCELADO`; no se reemplazan entre sí |
+| Estados calculados | No existen |
+| Eliminado | No existe en el Evento; no hay baja lógica |
+| Tickets nuevos | Solo en Eventos `BORRADOR` y `PUBLICADO` |
+| Tickets al finalizar | No `ELIMINADO` → `FINALIZADO` |
+| Tickets al cancelar | Conservan su estado; no se compran ni usan; no hay cascada |
+| Listado | Incluye los cuatro estados; filtro `estado=Cancelado` |
+| Endpoint nuevo | `POST /eventos/cancelar/{id}` → `200 { mensaje, evento }` |
+
+### Tabla de supersesión
+
+| Anterior (Fase 7) | Nuevo (Fase 8) |
+| --- | --- |
+| "solo Borrador, Publicado y Finalizado" | Cuatro estados con Cancelado |
+| "No existen Cancelado ni Eliminado" | Cancelado existe; Eliminado no |
+| "el único estado terminal es Finalizado" | Finalizado y Cancelado son terminales |
+| Finalizar sin restricción desde Cancelado | Finalizar un Cancelado se rechaza |
+| Tickets: Evento Finalizado rechaza | Evento Finalizado o Cancelado rechaza |
+| CHECK de tres estados | CHECK de cuatro estados |
+| Enum de tres estados | Enum de cuatro estados |
+| `normalizarEstado` con tres valores | Cuatro valores |
+| Sin ruta de cancelación | `POST /eventos/cancelar/{id}` |
+
+### T19 — Documentación
+
+- **Objetivo**: dejar las cuatro `.md` alineadas con el estado Cancelado.
+- **Depende de**: T18.
+- **Archivos**: `spec-Evento.md`, `plan-Evento.md`, `spec-Tickets.md`, `task-Evento.md`.
+- **Pasos**:
+  - [x] `spec-Evento.md`: cuarto estado, sección Cancelación, rechazos cruzados con Finalizado, tickets y criterios de aceptación.
+  - [x] `plan-Evento.md`: decisiones, DDL, Service, endpoints y checklist de la iteración.
+  - [x] `spec-Tickets.md`: Evento Cancelado rechaza tickets nuevos; sus tickets no se compran ni usan; sin cascada.
+  - [x] `task-Evento.md`: agregada esta Fase 8 con supersesión y CA nuevos.
+- **Definition of Done**:
+  - [x] Las cuatro `.md` dicen lo mismo sobre Cancelado.
+  - [x] Queda explícito que el código y la migración aún no lo implementan.
+- **Cubre**: documentación de CA-32 a CA-38.
+
+### T20 — Código y migración
+
+- **Objetivo**: implementar el cuarto estado y el endpoint.
+- **Depende de**: T19.
+- **Archivos**: `V1__create_table_eventos.sql`, `EventoEstado.java`, `EventoDTOMapper.java`, `EventoService.java`, `EventoController.java`.
+- **Pasos**:
+  - [x] Agregar `'CANCELADO'` al `CHECK chk_eventos_estado` de `V1__create_table_eventos.sql`. Autorización explícita registrada el 2026-11-29. Requisito: V1 no debe estar aplicada en MySQL; si ya lo estaba, Flyway fallará por checksum y habrá que pasar a una V2.
+  - [x] Agregar `CANCELADO` a `EventoEstado`.
+  - [x] Agregar `case CANCELADO -> "Cancelado"` en `EventoDTOMapper.estadoTexto`.
+  - [x] Agregar `cancelar(Long id)` en `EventoService` con idempotencia y rechazo desde `FINALIZADO`.
+  - [x] Agregar en `finalizar` el rechazo cuando el Evento está `CANCELADO`.
+  - [x] Agregar `CANCELADO` a `normalizarEstado` y al mensaje de valores permitidos.
+  - [x] Agregar `POST /eventos/cancelar/{id}` en `EventoController`.
+- **Definition of Done**:
+  - [x] El enum, el `CHECK` y la normalización coinciden en cuatro estados.
+  - [x] El endpoint responde `200 { mensaje, evento }` y no requiere login.
+  - [x] No hay cascada de estados de Ticket al cancelar.
+- **Cubre**: CA-32 a CA-38.
+
+### T21 — Compilación y verificación
+
+- **Objetivo**: confirmar que el código compila y que no quedan afirmaciones de tres estados.
+- **Depende de**: T20.
+- **Comando**: `mvnw.cmd compile`.
+- **Pasos**:
+  - [x] Ejecutar `mvnw.cmd compile` desde la raíz del proyecto.
+  - [x] Buscar `CANCELADO`/`Cancelado` en `src/main` y en los documentos vigentes.
+  - [x] Confirmar que no quedan referencias a "solo tres estados" fuera de las secciones históricas.
+- **Definition of Done**:
+  - [x] La compilación termina sin errores.
+  - [x] La documentación y el código coinciden.
+- **Cubre**: verificación técnica de CA-32 a CA-38.
+
+### Criterios de aceptación nuevos
+
+- CA-32: Cancelar un Evento en Borrador lo pasa a Cancelado, sigue visible y no cambia ningún otro dato del Evento.
+- CA-33: Cancelar un Evento en Publicado lo pasa a Cancelado, sigue visible y no cambia ningún otro dato del Evento.
+- CA-34: Cancelar un Evento ya Cancelado no cambia nada y se informa.
+- CA-35: Cancelar un Evento Finalizado se rechaza y el Evento sigue en Finalizado.
+- CA-36: Finalizar un Evento Cancelado se rechaza y el Evento sigue en Cancelado.
+- CA-37: El listado incluye Eventos Cancelados y el filtro `estado=Cancelado` devuelve solo esos.
+- CA-38: Registrar un ticket en un Evento Cancelado se rechaza; los tickets existentes no se compran ni usan. **(diferido: requiere entidad Ticket)**
+
+### Checklist de la Fase 8
+
+- [x] `spec-Evento.md` actualizada con el estado Cancelado y su operación.
+- [x] `plan-Evento.md` actualizado con decisiones, DDL, Service y endpoints.
+- [x] `spec-Tickets.md` actualizada con el impacto del Evento Cancelado.
+- [x] `task-Evento.md` actualizado con esta Fase 8.
+- [x] `V1__create_table_eventos.sql` con `CANCELADO` en el `CHECK`.
+- [x] `EventoEstado` con `CANCELADO`.
+- [x] `EventoDTOMapper` con el texto `Cancelado`.
+- [x] `EventoService` con `cancelar` y los rechazos cruzados.
+- [x] `EventoController` con `POST /eventos/cancelar/{id}`.
+- [x] `mvnw.cmd compile` ejecutado sin errores.
+- [ ] Verificación funcional con MySQL. Motivo: fuera de alcance; además V1 no debe estar aplicada o el `CHECK` nuevo no llegará a la base.
+- [x] No se tocaron `pom.xml`, `application.properties` ni zonas protegidas.
+- [x] No se implementó la entidad Ticket ni autenticación.

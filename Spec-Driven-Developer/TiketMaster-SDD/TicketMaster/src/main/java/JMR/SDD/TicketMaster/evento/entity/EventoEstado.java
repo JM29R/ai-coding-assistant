@@ -3,12 +3,12 @@ package JMR.SDD.TicketMaster.evento.entity;
 /**
  * Estados declarados de un evento.
  *
- * <p>Los estados {@code EN_CURSO} y {@code FINALIZADO} no se persisten: se calculan
- * comparando la fecha/hora actual con las fechas de inicio y fin.</p>
+ * <p>{@code FINALIZADO} y {@code CANCELADO} se asignan manualmente con sus operaciones
+ * correspondientes; no se calculan comparando fechas. Ambos son terminales.</p>
  */
 public enum EventoEstado {
     BORRADOR,
     PUBLICADO,
-    CANCELADO,
-    ELIMINADO
+    FINALIZADO,
+    CANCELADO
 }

@@ -1,7 +1,5 @@
 package JMR.SDD.TicketMaster.evento.service;
 
-import java.time.LocalDateTime;
-
 import JMR.SDD.TicketMaster.evento.controller.DTOs.EventoDTORequest;
 import JMR.SDD.TicketMaster.evento.controller.DTOs.EventoDTOResponse;
 import org.springframework.stereotype.Component;
@@ -25,7 +23,7 @@ public class EventoDTOMapper {
         return evento;
     }
 
-    public EventoDTOResponse toResponse(Evento evento, LocalDateTime ahora) {
+    public EventoDTOResponse toResponse(Evento evento) {
         return new EventoDTOResponse(
                 evento.getId(),
                 evento.getTitulo(),
@@ -35,24 +33,15 @@ public class EventoDTOMapper {
                 evento.getUbicacion(),
                 evento.getAforo(),
                 evento.getRegistrador(),
-                estadoEfectivo(evento, ahora));
+                estadoTexto(evento.getEstado()));
     }
 
-    private String estadoEfectivo(Evento evento, LocalDateTime ahora) {
-        if (evento.getEstado() != EventoEstado.PUBLICADO) {
-            return switch (evento.getEstado()) {
-                case BORRADOR -> "Borrador";
-                case CANCELADO -> "Cancelado";
-                case ELIMINADO -> "Eliminado";
-                case PUBLICADO -> "Publicado";
-            };
-        }
-        if (ahora.isBefore(evento.getInicio())) {
-            return "Publicado";
-        }
-        if (ahora.isAfter(evento.getFin())) {
-            return "Finalizado";
-        }
-        return "En curso";
+    private String estadoTexto(EventoEstado estado) {
+        return switch (estado) {
+            case BORRADOR -> "Borrador";
+            case PUBLICADO -> "Publicado";
+            case FINALIZADO -> "Finalizado";
+            case CANCELADO -> "Cancelado";
+        };
     }
 }

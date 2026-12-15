@@ -24,63 +24,63 @@
 
 ### Fase 1 — Migración, entidad y repositorio
 
-- [ ] **T2 — Crear la migración V3 de la tabla de asociación**
+- [x] **T2 — Crear la migración V3 de la tabla de asociación**
   - Archivo(s): `src/main/resources/db/migration/V3__create_documents_keywords_table.sql`
   - Qué implementar: el esquema exacto de la Sección 5 del plan: tabla `documents_keywords` con tres columnas (`id BIGINT IDENTITY`, `document_id BIGINT NOT NULL`, `keyword_id BIGINT NOT NULL`), dos claves foráneas a `documents.id` y `keywords.id`, sin `UNIQUE` sobre la pareja, sin `fecha_alta`, sin estado, y los dos índices no únicos. No crear ni modificar ninguna otra migración.
   - Cómo verificar: inspección del archivo contra la Sección 5 del plan (nombres, tipos, restricciones e índices). Su ejecución contra PostgreSQL no se verifica: depende de B1 y de que `V1` y `V2` existan y se apliquen antes (ver Sección 12 del plan); se declara expresamente como no ejecutada.
 
-- [ ] **T3 — Crear la entidad JPA interna**
+- [x] **T3 — Crear la entidad JPA interna**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documentskeywords/entity/DocumentKeywordEntity.java`
   - Qué implementar: `DocumentKeywordEntity` con los campos `Long id` (generado por identidad), `Long documentId` y `Long keywordId`, mapeada a la tabla y columnas de V3, sin relaciones `@ManyToOne` y sin lógica de negocio, según las Secciones 4 y 6 del plan.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores e inspección de que la entidad permanece en el paquete interno `entity` y no aparece en firmas públicas.
 
-- [ ] **T4 — Crear el repositorio con las consultas de identificadores**
+- [x] **T4 — Crear el repositorio con las consultas de identificadores**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documentskeywords/repository/DocumentKeywordRepository.java`
   - Qué implementar: `DocumentKeywordRepository extends JpaRepository<DocumentKeywordEntity, Long>` con los dos `@Query` JPQL de la Sección 6 del plan — `findKeywordIdsByDocumentId` y `findDocumentIdsByKeywordId`, ambos devolviendo `List<Long>` — y los métodos derivados `findAllByDocumentIdOrderByIdAsc` y `findAllByKeywordIdOrderByIdAsc`, reutilizando las operaciones heredadas necesarias.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores e inspección de que las consultas devuelven solo `Long`. La validación física contra PostgreSQL queda declarada como no ejecutada (B1 y ausencia de V1/V2).
 
 ### Fase 2 — Excepciones de dominio
 
-- [ ] **T5 — Crear las excepciones de dominio**
+- [x] **T5 — Crear las excepciones de dominio**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documentskeywords/service/InvalidAssociationException.java`, `src/main/java/JMR/SDD/DocumentsAnalizer/documentskeywords/service/AssociatedEntityNotFoundException.java`, `src/main/java/JMR/SDD/DocumentsAnalizer/documentskeywords/service/AssociationNotFoundException.java`
   - Qué implementar: las tres excepciones de la Sección 6 del plan para entrada nula o identificadores nulos, documento o keyword inexistente detectado por clave foránea, y asociación inexistente al desvincular. Mensajes genéricos, sin SQL, nombres internos ni contenido de documentos.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores e inspección de los mensajes definidos.
 
 ### Fase 3 — Servicio
 
-- [ ] **T6 — Definir el contrato público del servicio**
+- [x] **T6 — Definir el contrato público del servicio**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documentskeywords/service/DocumentKeywordService.java`
   - Qué implementar: las siete firmas de la Sección 6 del plan revisado — `Long create(Long documentId, Long keywordId)`, `List<Long> list()`, `List<Long> listByDocumentId(Long documentId)`, `List<Long> listByKeywordId(Long keywordId)`, `List<Long> findKeywordIdsByDocumentId(Long documentId)`, `List<Long> findDocumentIdsByKeywordId(Long keywordId)` y `void unlink(Long id)`. Sin DTOs, sin mapper y sin `DocumentKeywordEntity` en ninguna firma.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores e inspección de que todas las firmas usan solo `Long`, `List<Long>` o `void`.
 
-- [ ] **T7 — Implementar el servicio de asociaciones**
+- [x] **T7 — Implementar el servicio de asociaciones**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documentskeywords/service/DocumentKeywordServiceImpl.java`
   - Qué implementar: los flujos de las Secciones 6 y 8 del plan revisado. Creación: validar ambos identificadores, construir la entidad internamente, persistir con `saveAndFlush`, devolver solo su `Long` generado, traducir violación de clave foránea a `AssociatedEntityNotFoundException`, sin comprobar duplicados. Listados y consultas: extraer los identificadores de las entidades dentro del propio servicio y devolver `List<Long>`, con lista vacía cuando no hay coincidencias. Las dos consultas de identificadores delegan a los `@Query` del repositorio. Desvincular: `existsById`, excepción si no existe, `deleteById` si existe. Logs solo con metadatos, nunca contenido de documentos, SQL ni mensajes propagados. Sin mapper ni DTOs.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores e inspección del orden de los flujos, de que no se devuelve la entidad y de que los logs no contienen datos sensibles. El comportamiento se comprueba estáticamente en V2.
 
 ## Verificación final de integración
 
-- [ ] **V1 — Compilación completa del módulo**
+- [x] **V1 — Compilación completa del módulo**
   - Archivo(s): ninguno (solo ejecución).
   - Qué implementar: nada; verificar que todo el código de producción compila.
   - Cómo verificar: `.\mvnw.cmd test-compile` termina sin errores.
 
-- [ ] **V2 — Verificación estática de los catorce criterios (sin tests automáticos)**
+- [x] **V2 — Verificación estática de los catorce criterios (sin tests automáticos)**
   - Archivo(s): ninguno (solo inspección).
   - Qué implementar: nada; revisar que el código implementa los catorce criterios de la Sección 10 del plan. No se crean archivos bajo `src/test` porque la spec aprobada excluye verificaciones automáticas.
   - Cómo verificar: inspección dirigida de `create`, `list`, `listByDocumentId`, `listByKeywordId`, las dos consultas `@Query`, `unlink`, la migración V3 y los mensajes de error; cada criterio queda cubierto por la tabla de trazabilidad de V5.
 
-- [ ] **V3 — Revisión de bloqueos y dependencias**
+- [x] **V3 — Revisión de bloqueos y dependencias**
   - Archivo(s): ninguno (solo inspección).
   - Qué implementar: nada; declarar lo no ejecutable.
   - Cómo verificar: B1 permanece sin marcar por falta de autorización sobre `application.properties`; la ejecución de V3 contra PostgreSQL y de las consultas `@Query` se declara no verificada; `V1` y `V2` no existen hoy, por lo que Flyway no puede aplicar V3. Ninguna de estas ausencias se subsana en este módulo.
 
-- [ ] **V4 — Auditoría de aislamiento y zonas protegidas**
+- [x] **V4 — Auditoría de aislamiento y zonas protegidas**
   - Archivo(s): ninguno (solo inspección).
   - Qué implementar: nada; auditar el diff final.
   - Cómo verificar: `git status --short` muestra solo archivos del módulo `documentskeywords` y de la migración V3 dentro del proyecto; búsqueda en `service` sin `DocumentKeywordEntity` en firmas públicas y sin referencias a DTOs o mapper; `pom.xml`, `application.properties` y migraciones previas intactos salvo autorización registrada.
 
-- [ ] **V5 — Revisión de trazabilidad contra spec.md**
+- [x] **V5 — Revisión de trazabilidad contra spec.md**
   - Archivo(s): ninguno (solo inspección).
   - Qué implementar: nada; contrastar cada criterio de la Sección 5 de `spec.md` con su tarea y verificación.
 

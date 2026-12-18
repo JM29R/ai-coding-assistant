@@ -43,10 +43,5 @@ public class DocumentExceptionHandler {
                 .body(new ErrorResponse(CODE_BAD_REQUEST, "Solicitud no válida"));
     }
 
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
-        log.error("Error interno no controlado: tipo={}", ex.getClass().getSimpleName());
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse(CODE_INTERNAL, "Error interno"));
-    }
+
 }

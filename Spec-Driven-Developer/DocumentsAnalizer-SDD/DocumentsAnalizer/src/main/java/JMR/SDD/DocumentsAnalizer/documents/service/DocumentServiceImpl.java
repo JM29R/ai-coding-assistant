@@ -1,5 +1,7 @@
 package JMR.SDD.DocumentsAnalizer.documents.service;
 
+import JMR.SDD.DocumentsAnalizer.AI.AiService;
+import JMR.SDD.DocumentsAnalizer.AI.KeywordAIResponse;
 import JMR.SDD.DocumentsAnalizer.documents.controller.DocumentResponse;
 import JMR.SDD.DocumentsAnalizer.documents.controller.DocumentSummaryResponse;
 import JMR.SDD.DocumentsAnalizer.documents.controller.PageResponse;
@@ -7,6 +9,9 @@ import JMR.SDD.DocumentsAnalizer.documents.entity.DocumentEntity;
 import JMR.SDD.DocumentsAnalizer.documents.entity.DocumentFormat;
 import JMR.SDD.DocumentsAnalizer.documents.entity.DocumentStatus;
 import JMR.SDD.DocumentsAnalizer.documents.repository.DocumentRepository;
+import JMR.SDD.DocumentsAnalizer.keyword.repository.KeywordRepository;
+import JMR.SDD.DocumentsAnalizer.keyword.service.KeywordService;
+import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -20,21 +25,16 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 @Service
+@AllArgsConstructor
 @Slf4j
 public class DocumentServiceImpl implements DocumentService {
 
+    private final KeywordService keywordService;
     private final DocumentRepository repository;
     private final TextExtractor textExtractor;
     private final TextHashGenerator textHashGenerator;
+    private final AiService aiService;
 
-    public DocumentServiceImpl(
-            DocumentRepository repository,
-            TextExtractor textExtractor,
-            TextHashGenerator textHashGenerator) {
-        this.repository = repository;
-        this.textExtractor = textExtractor;
-        this.textHashGenerator = textHashGenerator;
-    }
 
     @Override
     @Transactional
@@ -83,6 +83,13 @@ public class DocumentServiceImpl implements DocumentService {
         DocumentEntity saved = repository.save(entity);
         log.info("Documento registrado id={} formato={} estado={} bytes={}",
                 saved.getId(), saved.getFormato(), saved.getEstado(), content.length);
+
+        KeywordAIResponse K = aiService.getKeywords(texto, keywordService.listAllString());
+
+
+        keywordService.associatedKeywords(K.keywords(),saved.getId());
+
+
         return DocumentMapper.toResponse(saved);
     }
 

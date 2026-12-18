@@ -1,9 +1,12 @@
 package JMR.SDD.DocumentsAnalizer.keyword.service;
 
+import JMR.SDD.DocumentsAnalizer.documentskeywords.entity.DocumentKeywordEntity;
+import JMR.SDD.DocumentsAnalizer.documentskeywords.repository.DocumentKeywordRepository;
 import JMR.SDD.DocumentsAnalizer.keyword.controller.KeywordCreateRequest;
 import JMR.SDD.DocumentsAnalizer.keyword.controller.KeywordResponse;
 import JMR.SDD.DocumentsAnalizer.keyword.entity.KeywordEntity;
 import JMR.SDD.DocumentsAnalizer.keyword.repository.KeywordRepository;
+import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
@@ -15,6 +18,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 @Service
+@AllArgsConstructor
 @Slf4j
 public class KeywordServiceImpl implements KeywordService {
 
@@ -22,11 +26,7 @@ public class KeywordServiceImpl implements KeywordService {
 
     private final KeywordRepository repository;
     private final KeywordNormalizer normalizer;
-
-    public KeywordServiceImpl(KeywordRepository repository, KeywordNormalizer normalizer) {
-        this.repository = repository;
-        this.normalizer = normalizer;
-    }
+    private final DocumentKeywordRepository documentKeywordRepository;
 
     @Override
     @Transactional
@@ -73,5 +73,54 @@ public class KeywordServiceImpl implements KeywordService {
         return repository.findById(id)
                 .map(KeywordMapper::toResponse)
                 .orElseThrow(KeywordNotFoundException::new);
+    }
+
+    @Override
+    @Transactional
+    public void associatedKeywords(List<String> keywords, Long idDocument) {
+
+        List<String> normalizedKeywords = keywords.stream()
+                .map(normalizer::normalize)
+                .filter(k -> k != null && !k.isBlank())
+                .distinct()
+                .toList();
+
+        for (String normalizerKeyword : normalizedKeywords) {
+            if (!repository.existsByTextoNormalizado(normalizerKeyword)) {
+
+                KeywordEntity keywordEntity = new KeywordEntity();
+                keywordEntity.setTextoNormalizado(normalizerKeyword);
+                keywordEntity.setFechaAlta(OffsetDateTime.now(ZoneOffset.UTC));
+                KeywordEntity saved =  repository.saveAndFlush(keywordEntity);
+                DocumentKeywordEntity documentKeywordEntity = new DocumentKeywordEntity();
+                documentKeywordEntity.setDocumentId(idDocument);
+                documentKeywordEntity.setKeywordId(saved.getId());
+                documentKeywordRepository.save(documentKeywordEntity);
+            }
+
+            else{
+                KeywordEntity created =  repository.findByTextoNormalizado(normalizerKeyword)
+                        .orElseThrow(KeywordNotFoundException::new);
+
+                DocumentKeywordEntity dke =  new DocumentKeywordEntity();
+                dke.setDocumentId(idDocument);
+                dke.setKeywordId(created.getId());
+                documentKeywordRepository.save(dke);
+
+            }
+
+
+        }
+
+    }
+
+    @Override
+    public List<String> listAllString() {
+
+        return repository.findAll()
+                .stream()
+                .map(KeywordEntity::getTextoNormalizado)
+                .toList();
+
     }
 }

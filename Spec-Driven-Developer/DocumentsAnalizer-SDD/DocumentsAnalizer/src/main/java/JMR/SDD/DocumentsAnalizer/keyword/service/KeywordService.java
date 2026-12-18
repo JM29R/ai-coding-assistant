@@ -12,4 +12,8 @@ public interface KeywordService {
     List<KeywordResponse> list();
 
     KeywordResponse getById(Long id);
+
+    void associatedKeywords(List<String> keywords, Long idDocument);
+
+    List<String> listAllString();
 }

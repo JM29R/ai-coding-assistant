@@ -56,10 +56,4 @@ public class KeywordExceptionHandler {
                 .body(new ErrorResponse(CODE_SOLICITUD_INVALIDA, MENSAJE_SOLICITUD_INVALIDA));
     }
 
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
-        log.error("Error interno no controlado en keywords: tipo={}", ex.getClass().getSimpleName());
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse(CODE_ERROR_INTERNO, MENSAJE_ERROR_INTERNO));
-    }
 }

@@ -3,9 +3,13 @@ package JMR.SDD.DocumentsAnalizer.documents.service;
 import JMR.SDD.DocumentsAnalizer.documents.controller.DocumentResponse;
 import JMR.SDD.DocumentsAnalizer.documents.controller.DocumentSummaryResponse;
 import JMR.SDD.DocumentsAnalizer.documents.controller.PageResponse;
+import JMR.SDD.DocumentsAnalizer.documents.entity.DocumentEntity;
 import JMR.SDD.DocumentsAnalizer.documents.entity.DocumentFormat;
 import JMR.SDD.DocumentsAnalizer.documents.entity.DocumentStatus;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.Optional;
 
 public interface DocumentService {
 
@@ -22,4 +26,7 @@ public interface DocumentService {
     PageResponse<DocumentSummaryResponse> listDeleted(int pagina, int tamano);
 
     DocumentResponse softDelete(Long id);
+
+    List<DocumentResponse> getByKeyword(Long id);
+
 }

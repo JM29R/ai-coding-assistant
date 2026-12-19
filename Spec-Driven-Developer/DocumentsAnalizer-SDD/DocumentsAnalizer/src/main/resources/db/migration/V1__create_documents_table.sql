@@ -4,6 +4,7 @@ CREATE TABLE documents (
     formato             VARCHAR(20) NOT NULL,
     texto_transcripto   TEXT        NOT NULL,
     topico              VARCHAR(255),
+    dificultad          VARCHAR(20) NOT NULL,
     estado              VARCHAR(20) NOT NULL,
     fecha_alta          TIMESTAMPTZ NOT NULL
 );
@@ -13,10 +14,15 @@ ALTER TABLE documents
     CHECK (formato IN ('PDF', 'DOCX', 'PPTX', 'TXT', 'HTML', 'MD'));
 
 ALTER TABLE documents
+    ADD CONSTRAINT chk_documents_dificultad
+    CHECK (dificultad IN ('INITIAL', 'INTERMEDIATE', 'ADVANCED'));
+
+ALTER TABLE documents
     ADD CONSTRAINT chk_documents_estado
     CHECK (estado IN ('PENDING', 'PROCESSED', 'ERROR', 'DELETED'));
 
 CREATE INDEX idx_documents_estado ON documents (estado);
 CREATE INDEX idx_documents_formato ON documents (formato);
+CREATE INDEX idx_documents_dificultad ON documents (dificultad);
 CREATE INDEX idx_documents_hash ON documents (hash);
 CREATE INDEX idx_documents_fecha_alta ON documents (fecha_alta);

@@ -8,7 +8,7 @@
 
 ## Tareas bloqueadas (no ejecutables hasta autorización explícita)
 
-- [ ] **[BLOQUEADO — requiere autorización explícita sobre application.properties]** **B1 — Configurar datasource, JPA/Flyway y multipart**
+- [x] **[BLOQUEADO — requiere autorización explícita sobre application.properties]** **B1 — Configurar datasource, JPA/Flyway y multipart**
   - Archivo(s): `src/main/resources/application.properties`
   - Qué implementar: datasource PostgreSQL con valores por marcadores de entorno (nunca valores pegados), JPA en modo validar contra V1, Flyway habilitado, y `spring.servlet.multipart.max-file-size` / `max-request-size` sin límite práctico, según la Sección 9 del plan.
   - Cómo verificar: tras la autorización, solo listar nombres de claves agregadas (sin imprimir valores) y correr `.\mvnw.cmd test-compile` observando que el proyecto compila con la nueva configuración.
@@ -26,22 +26,22 @@
 
 - [x] **T2 — Crear la migración V1 de la tabla de documentos**
   - Archivo(s): `src/main/resources/db/migration/V1__create_documents_table.sql`
-  - Qué implementar: el esquema exacto de la Sección 5 del plan (columnas, restricciones de formato/estado, índices no únicos, hash sin unicidad). No tocar ninguna otra migración.
+  - Qué implementar: el esquema exacto de la Sección 5 del plan (columnas, incluyendo `dificultad`, restricciones de formato/dificultad/estado, índices no únicos, hash sin unicidad). No tocar ninguna otra migración.
   - Cómo verificar: inspección del archivo contra la Sección 5 del plan (nombres, tipos, restricciones e índices). La ejecución contra PostgreSQL queda bloqueada en B1/B2.
 
 - [x] **T3 — Crear los enums del módulo con mapeo API↔DB**
-  - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documents/entity/DocumentStatus.java`, `src/main/java/JMR/SDD/DocumentsAnalizer/documents/entity/DocumentFormat.java`
-  - Qué implementar: `DocumentFormat` (PDF, DOCX, PPTX, TXT, HTML, MD) con resolución desde la extensión del archivo; `DocumentStatus` con valores internos PENDING/PROCESSED/ERROR/DELETED y mapeo explícito a los valores de API Pendiente/Procesado/Error/Eliminado, rechazando valores de API desconocidos.
+  - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documents/entity/DocumentStatus.java`, `src/main/java/JMR/SDD/DocumentsAnalizer/documents/entity/DocumentFormat.java`, `src/main/java/JMR/SDD/DocumentsAnalizer/documents/entity/DocumentDifficulty.java`
+  - Qué implementar: `DocumentFormat` (PDF, DOCX, PPTX, TXT, HTML, MD) con resolución desde la extensión del archivo; `DocumentStatus` con valores internos PENDING/PROCESSED/ERROR/DELETED y mapeo explícito a los valores de API Pendiente/Procesado/Error/Eliminado; `DocumentDifficulty` con valores internos INITIAL/INTERMEDIATE/ADVANCED y mapeo explícito a los valores de API Inicial/Intermedio/Avanzado; rechazando valores de API desconocidos.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores.
 
 - [x] **T4 — Crear la entidad JPA del módulo**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documents/entity/DocumentEntity.java`
-  - Qué implementar: campos `id` (Long, IDENTITY), `hash`, `formato`, `textoTranscripto`, `topico` nullable, `estado`, `fechaAlta`, alineados con V1; sin lógica de negocio.
+  - Qué implementar: campos `id` (Long, IDENTITY), `hash`, `formato`, `textoTranscripto`, `topico` nullable, `dificultad`, `estado`, `fechaAlta`, alineados con V1; sin lógica de negocio.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores e inspección de que la entidad no se expone fuera de `repository`/`service` (la verifican T9 a T15 y la revisión final).
 
 - [x] **T5 — Crear el repositorio de documentos**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documents/repository/DocumentRepository.java`
-  - Qué implementar: `JpaRepository<DocumentEntity, Long>` con las consultas de la Sección 6 del plan (listado que excluye DELETED, filtros por estado/formato combinados, búsqueda por id excluyendo bajas y consulta de dados de baja).
+  - Qué implementar: `JpaRepository<DocumentEntity, Long>` con las consultas de la Sección 6 del plan (listado que excluye DELETED, filtros combinados por estado/formato/dificultad, búsqueda por id excluyendo bajas y consulta de dados de baja).
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores. La validación de consultas derivadas contra base real queda en B2.
 
 ### Fase 2 — Extracción de texto y hash
@@ -65,27 +65,27 @@
 
 - [x] **T9 — Crear los DTOs inmutables del módulo**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documents/controller/DocumentResponse.java`, `src/main/java/JMR/SDD/DocumentsAnalizer/documents/controller/DocumentSummaryResponse.java`, `src/main/java/JMR/SDD/DocumentsAnalizer/documents/controller/PageResponse.java`, `src/main/java/JMR/SDD/DocumentsAnalizer/documents/controller/ErrorResponse.java`
-  - Qué implementar: los cuatro `record` de la Sección 7 del plan. Ningún DTO contiene `DocumentEntity`; los listados no incluyen el texto transcripto.
+  - Qué implementar: los cuatro `record` de la Sección 7 del plan, incluyendo `dificultad` en `DocumentResponse` y `DocumentSummaryResponse`. Ningún DTO contiene `DocumentEntity`; los listados no incluyen el texto transcripto.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores e inspección de que ningún campo es una entidad JPA.
 
 - [x] **T10 — Crear el mapper entidad ↔ DTO**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documents/service/DocumentMapper.java`
-  - Qué implementar: conversión a `DocumentResponse` y `DocumentSummaryResponse` usando el mapeo de estados de T3; es el único lugar que toca a la vez entidad y DTOs.
+  - Qué implementar: conversión a `DocumentResponse` y `DocumentSummaryResponse` usando el mapeo de estados y dificultad de T3; es el único lugar que toca a la vez entidad y DTOs.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores; inspección de que ningún DTO contiene entidad JPA.
 
 - [x] **T11 — Crear las excepciones de dominio**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documents/service/InvalidDocumentException.java`, `src/main/java/JMR/SDD/DocumentsAnalizer/documents/service/DocumentNotFoundException.java`
-  - Qué implementar: excepción de documento inválido (formato no admitido, vacío, sin texto extraíble, parámetros de filtro/paginación inválidos) y de no encontrado, con mensajes genéricos sin contenido del documento.
+  - Qué implementar: excepción de documento inválido (formato no admitido, dificultad faltante/no admitida, vacío, sin texto extraíble, parámetros de filtro/paginación inválidos) y de no encontrado, con mensajes genéricos sin contenido del documento.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores.
 
 - [x] **T12 — Definir el contrato público del servicio**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documents/service/DocumentService.java`
-  - Qué implementar: las firmas de la Sección 6 del plan (`register`, `list`, `getById`, `listDeleted`, `softDelete`), usando solo DTOs y tipos inmutables en entradas/salidas; nunca `DocumentEntity`.
+  - Qué implementar: las firmas de la Sección 6 del plan (`register` con dificultad, `list` con filtro opcional de dificultad, `getById`, `listDeleted`, `softDelete`), usando solo DTOs y tipos inmutables en entradas/salidas; nunca `DocumentEntity`.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores e inspección de firmas.
 
 - [x] **T13 — Implementar el servicio de documentos**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documents/service/DocumentServiceImpl.java`
-  - Qué implementar: el flujo de la Sección 8 del plan en orden (archivo presente y no vacío → formato admitido → extracción → texto no vacío → hash → guardar Pendiente con topico vacío); listado siempre sin dados de baja; detalle por id excluyendo dados de baja; baja lógica que conserva el registro y, si ya estaba dado de baja, no cambia nada; logs solo con metadatos, nunca con el texto transcripto ni fragmentos.
+  - Qué implementar: el flujo de la Sección 8 del plan en orden (archivo presente y no vacío + dificultad válida → formato admitido → extracción → texto no vacío → hash → guardar Pendiente con topico vacío y dificultad); listado siempre sin dados de baja y con filtro opcional de dificultad; detalle por id excluyendo dados de baja; baja lógica que conserva el registro y, si ya estaba dado de baja, no cambia nada; logs solo con metadatos (incluida dificultad), nunca con el texto transcripto ni fragmentos.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores; inspección de que los logs solo contienen metadatos seguros y el flujo sigue el orden especificado.
 
 ### Fase 4 — Controlador REST y errores
@@ -97,7 +97,7 @@
 
 - [x] **T15 — Crear el controlador REST del módulo**
   - Archivo(s): `src/main/java/JMR/SDD/DocumentsAnalizer/documents/controller/DocumentController.java`
-  - Qué implementar: los endpoints de la Sección 7 (POST multipart con 201, GET listado con filtros, GET dados de baja, GET por id, DELETE baja lógica con 200), paginación por defecto `pagina=0`/`tamano=20` con rechazo 400 a `pagina < 0` o `tamano < 1`, y 400 `ErrorResponse` ante `estado`/`formato` inválidos. Solo DTOs en entrada/salida: prohibido recibir o devolver `DocumentEntity`.
+  - Qué implementar: los endpoints de la Sección 7 (POST multipart con 201 incluyendo parámetro `dificultad`, GET listado con filtros estado/formato/dificultad, GET dados de baja, GET por id, DELETE baja lógica con 200), paginación por defecto `pagina=0`/`tamano=20` con rechazo 400 a `pagina < 0` o `tamano < 1`, y 400 `ErrorResponse` ante `estado`/`formato`/`dificultad` inválidos. Solo DTOs en entrada/salida: prohibido recibir o devolver `DocumentEntity`.
   - Cómo verificar: `.\mvnw.cmd test-compile` sin errores; inspección de que el controlador no expone `DocumentEntity` y las entradas/salidas son exclusivamente DTOs.
 
 ## Verificación final de integración

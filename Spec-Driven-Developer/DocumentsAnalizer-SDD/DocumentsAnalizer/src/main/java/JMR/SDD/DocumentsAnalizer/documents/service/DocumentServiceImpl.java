@@ -1,15 +1,17 @@
 package JMR.SDD.DocumentsAnalizer.documents.service;
 
 import JMR.SDD.DocumentsAnalizer.AI.AiService;
+import JMR.SDD.DocumentsAnalizer.AI.DocumentEmbeddingService;
 import JMR.SDD.DocumentsAnalizer.AI.KeywordAIResponse;
 import JMR.SDD.DocumentsAnalizer.documents.controller.DocumentResponse;
 import JMR.SDD.DocumentsAnalizer.documents.controller.DocumentSummaryResponse;
 import JMR.SDD.DocumentsAnalizer.documents.controller.PageResponse;
+import JMR.SDD.DocumentsAnalizer.documents.entity.DocumentDifficulty;
 import JMR.SDD.DocumentsAnalizer.documents.entity.DocumentEntity;
 import JMR.SDD.DocumentsAnalizer.documents.entity.DocumentFormat;
 import JMR.SDD.DocumentsAnalizer.documents.entity.DocumentStatus;
 import JMR.SDD.DocumentsAnalizer.documents.repository.DocumentRepository;
-import JMR.SDD.DocumentsAnalizer.keyword.repository.KeywordRepository;
+import JMR.SDD.DocumentsAnalizer.documentskeywords.repository.DocumentKeywordRepository;
 import JMR.SDD.DocumentsAnalizer.keyword.service.KeywordService;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +25,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
 
 @Service
 @AllArgsConstructor
@@ -34,6 +38,8 @@ public class DocumentServiceImpl implements DocumentService {
     private final TextExtractor textExtractor;
     private final TextHashGenerator textHashGenerator;
     private final AiService aiService;
+    private final DocumentKeywordRepository documentKeywordRepository;
+    private final DocumentEmbeddingService embeddingService;
 
 
     @Override
@@ -72,11 +78,20 @@ public class DocumentServiceImpl implements DocumentService {
 
         String hash = textHashGenerator.sha256Hex(texto);
 
+        Optional<DocumentEntity> document = repository.findByHash(hash);
+
+
+        if (document.isPresent()) {
+
+            return DocumentMapper.toResponse(document.get());
+        }
+
         DocumentEntity entity = new DocumentEntity();
         entity.setHash(hash);
         entity.setFormato(format);
         entity.setTextoTranscripto(texto);
         entity.setTopico("");
+        entity.setDificultad(DocumentDifficulty.INITIAL);
         entity.setEstado(DocumentStatus.PENDING);
         entity.setFechaAlta(OffsetDateTime.now(ZoneOffset.UTC));
 
@@ -84,13 +99,17 @@ public class DocumentServiceImpl implements DocumentService {
         log.info("Documento registrado id={} formato={} estado={} bytes={}",
                 saved.getId(), saved.getFormato(), saved.getEstado(), content.length);
 
-        KeywordAIResponse K = aiService.getKeywords(texto, keywordService.listAllString());
+        KeywordAIResponse k = aiService.getKeywords(texto, keywordService.listAllString());
+        keywordService.associatedKeywords(k.keywords(),saved.getId());
 
+        saved.setEstado(DocumentStatus.PROCESSED);
+        saved.setTopico(k.topico());
+        saved.setDificultad(k.difficulty());
+        DocumentEntity saved2 = repository.save(saved);
 
-        keywordService.associatedKeywords(K.keywords(),saved.getId());
+        embeddingService.generateAndSaveEmbedding(saved2.getId(),  saved2.getTextoTranscripto());
 
-
-        return DocumentMapper.toResponse(saved);
+        return DocumentMapper.toResponse(saved2);
     }
 
     @Override
@@ -159,6 +178,24 @@ public class DocumentServiceImpl implements DocumentService {
         log.info("Documento dado de baja id={} estado={}", saved.getId(), saved.getEstado());
         return DocumentMapper.toResponse(saved);
     }
+
+    @Override
+    public List<DocumentResponse> getByKeyword(Long id) {
+
+        List<Long> dIds = documentKeywordRepository.findDocumentIdsByKeywordId(id);
+
+        List<DocumentEntity> entities = repository.findAllById(dIds);
+
+        return entities
+                .stream()
+                .map(DocumentMapper :: toResponse)
+                .toList();
+
+
+
+    }
+
+
 
     private ExtractedText extractSafely(byte[] content, String filename, DocumentFormat format) {
         try {

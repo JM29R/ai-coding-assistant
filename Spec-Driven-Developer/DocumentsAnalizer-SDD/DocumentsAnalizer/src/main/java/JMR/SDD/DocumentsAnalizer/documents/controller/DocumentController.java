@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
+import java.util.List;
 
 @RestController
 @RequestMapping("/documents")
@@ -56,6 +57,12 @@ public class DocumentController {
     @GetMapping("/{id}")
     public DocumentResponse getById(@PathVariable Long id) {
         return documentService.getById(id);
+    }
+
+    @GetMapping("/keyword/{id}")
+    public List<DocumentResponse> getByKeyword(@PathVariable Long id) {
+
+        return documentService.getByKeyword(id);
     }
 
     @DeleteMapping("/{id}")

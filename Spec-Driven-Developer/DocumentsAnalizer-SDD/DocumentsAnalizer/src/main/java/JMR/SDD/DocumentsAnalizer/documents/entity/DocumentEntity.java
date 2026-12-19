@@ -40,6 +40,10 @@ public class DocumentEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
+    private DocumentDifficulty dificultad;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
     private DocumentStatus estado;
 
     @Column(name = "fecha_alta", nullable = false)

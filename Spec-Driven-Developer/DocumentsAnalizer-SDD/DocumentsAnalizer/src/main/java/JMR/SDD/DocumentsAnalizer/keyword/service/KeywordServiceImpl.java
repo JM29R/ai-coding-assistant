@@ -2,6 +2,7 @@ package JMR.SDD.DocumentsAnalizer.keyword.service;
 
 import JMR.SDD.DocumentsAnalizer.documentskeywords.entity.DocumentKeywordEntity;
 import JMR.SDD.DocumentsAnalizer.documentskeywords.repository.DocumentKeywordRepository;
+import JMR.SDD.DocumentsAnalizer.documentskeywords.service.DocumentKeywordService;
 import JMR.SDD.DocumentsAnalizer.keyword.controller.KeywordCreateRequest;
 import JMR.SDD.DocumentsAnalizer.keyword.controller.KeywordResponse;
 import JMR.SDD.DocumentsAnalizer.keyword.entity.KeywordEntity;
@@ -27,6 +28,8 @@ public class KeywordServiceImpl implements KeywordService {
     private final KeywordRepository repository;
     private final KeywordNormalizer normalizer;
     private final DocumentKeywordRepository documentKeywordRepository;
+
+    private final DocumentKeywordService documentKeywordService;
 
     @Override
     @Transactional
@@ -120,6 +123,20 @@ public class KeywordServiceImpl implements KeywordService {
         return repository.findAll()
                 .stream()
                 .map(KeywordEntity::getTextoNormalizado)
+                .toList();
+
+    }
+
+    @Override
+    public List<KeywordResponse> listByDocument(Long id) {
+
+        List<Long> kIDs = documentKeywordService.findKeywordIdsByDocumentId(id);
+
+        List<KeywordEntity> entities = repository.findAllById(kIDs);
+
+        return entities
+                .stream()
+                .map(KeywordMapper::toResponse)
                 .toList();
 
     }

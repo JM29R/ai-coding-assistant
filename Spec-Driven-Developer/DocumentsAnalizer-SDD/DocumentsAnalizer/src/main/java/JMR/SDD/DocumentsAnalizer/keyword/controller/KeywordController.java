@@ -38,4 +38,13 @@ public class KeywordController {
     public KeywordResponse getById(@PathVariable Long id) {
         return keywordService.getById(id);
     }
+
+    @GetMapping("/document7{id}")
+    public List<KeywordResponse> listByDocument(@PathVariable Long id) {
+
+        return keywordService.listByDocument(id);
+
+    }
+
+
 }

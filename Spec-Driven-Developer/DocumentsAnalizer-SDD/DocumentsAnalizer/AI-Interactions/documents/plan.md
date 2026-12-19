@@ -7,7 +7,7 @@
 
 ## 1. Objetivo y alcance técnico
 
-Implementar el módulo Documents definido en la spec: registro con extracción de texto, consulta con filtros, baja lógica y consulta de dados de baja, vía API REST.
+Implementar el módulo Documents definido en la spec: registro con extracción de texto, consulta con filtros (incluyendo dificultad), baja lógica y consulta de dados de baja, vía API REST.
 Fuera de este plan: análisis con IA, respuestas/resúmenes por IA y persistencia del archivo original (solo se guarda el texto transcripto, según la spec).
 
 ## 2. Contexto real verificado
@@ -25,6 +25,7 @@ Fuera de este plan: análisis con IA, respuestas/resúmenes por IA y persistenci
 - **Hash:** SHA-256 sobre el texto transcripto final almacenado (UTF-8, hexadecimal en minúsculas, 64 caracteres). No es único: dos registros duplicados comparten hash, como permite la spec.
 - **Identificador:** `Long` autoincremental generado por JPA (`IDENTITY`).
 - **Formato:** se determina por la extensión del nombre de archivo registrado, normalizada a mayúsculas y sin punto; solo los seis valores de la spec.
+- **Dificultad:** enum `DocumentDifficulty` con valores `INITIAL`, `INTERMEDIATE`, `ADVANCED`, con mapeo explícito a los valores de API `Inicial`, `Intermedio`, `Avanzado` (mismo patrón que estado). Se recibe al registrar y se puede filtrar en listados.
 - **Archivo original:** no se persiste. El archivo solo existe durante el registro; lo que queda guardado es el texto transcripto.
 - **Topico o tema:** columna nullable, sin operación que la asigne en esta versión.
 - **Entidad JPA:** se llama `DocumentEntity` para no colisionar con la clase de documento de Spring AI usada en el extractor.
@@ -33,7 +34,7 @@ Fuera de este plan: análisis con IA, respuestas/resúmenes por IA y persistenci
 
 Paquete base nuevo: `JMR.SDD.DocumentsAnalizer.documents`, con esta estructura:
 
-- `entity`: `DocumentEntity`, `DocumentStatus`, `DocumentFormat`
+- `entity`: `DocumentEntity`, `DocumentStatus`, `DocumentFormat`, `DocumentDifficulty`
 - `repository`: `DocumentRepository`
 - `service`: `DocumentService`, `TextExtractor`, `TextHashGenerator`, implementación con Spring AI, mappers y excepciones de dominio
 - `controller`: `DocumentController`, DTOs `record`, respuesta de error y manejador de errores
@@ -52,23 +53,25 @@ Archivo único nuevo (las migraciones existentes no se tocan; hoy no hay ninguna
         formato             VARCHAR(20) NOT NULL,
         texto_transcripto   TEXT        NOT NULL,
         topico              VARCHAR(255),
+        dificultad          VARCHAR(20) NOT NULL,
         estado              VARCHAR(20) NOT NULL,
         fecha_alta          TIMESTAMPTZ NOT NULL
     );
 
-- Restricciones: `formato` solo puede ser PDF, DOCX, PPTX, TXT, HTML o MD; `estado` solo PENDING, PROCESSED, ERROR o DELETED (valores internos en inglés; la API expone Pendiente, Procesado, Error y Eliminado, ver Sección 7).
-- Índices no únicos: `estado`, `formato`, `hash` y `fecha_alta`. El hash NO lleva restricción de unicidad (duplicados permitidos por la spec).
+- Restricciones: `formato` solo puede ser PDF, DOCX, PPTX, TXT, HTML o MD; `dificultad` solo INITIAL, INTERMEDIATE o ADVANCED (valores internos en inglés; la API expone Inicial, Intermedio, Avanzado); `estado` solo PENDING, PROCESSED, ERROR o DELETED (valores internos en inglés; la API expone Pendiente, Procesado, Error y Eliminado, ver Sección 7).
+- Índices no únicos: `estado`, `formato`, `dificultad`, `hash` y `fecha_alta`. El hash NO lleva restricción de unicidad (duplicados permitidos por la spec).
 
 ## 6. Componentes y firmas
 
 Entidad y enums:
-- `DocumentEntity`: campos `id`, `hash`, `formato`, `textoTranscripto`, `topico`, `estado`, `fechaAlta`; fecha asignada por el servicio al registrar.
+- `DocumentEntity`: campos `id`, `hash`, `formato`, `textoTranscripto`, `topico`, `dificultad`, `estado`, `fechaAlta`; fecha asignada por el servicio al registrar.
 - `DocumentFormat`: PDF, DOCX, PPTX, TXT, HTML, MD.
+- `DocumentDifficulty`: valores internos INITIAL, INTERMEDIATE, ADVANCED, con mapeo explícito a los valores de API Inicial, Intermedio, Avanzado. Toda respuesta expone el valor de API; todo filtro/entrada se interpreta en valores de API y se traduce al valor interno.
 - `DocumentStatus`: valores internos PENDING, PROCESSED, ERROR, DELETED, con mapeo explícito a los valores de API Pendiente, Procesado, Error, Eliminado. Toda respuesta expone el valor de API; todo filtro entrante se interpreta en valores de API y se traduce al valor interno.
 
 Repositorio (`DocumentRepository extends JpaRepository<DocumentEntity, Long>`):
 - `findByEstadoNot(DocumentStatus estado, Pageable paginado)` — listado normal y variantes con filtros.
-- `findByEstadoAndFormatoAndEstadoNot(...)`, `findByFormatoAndEstadoNot(...)`, `findByEstadoAndEstadoNot(...)` — filtros combinados de la spec.
+- Consultas combinadas para filtros por `estado`, `formato` y `dificultad` (siempre excluyendo DELETED en listados normales), siguiendo el mismo patrón de la spec.
 - `findByIdAndEstadoNot(Long id, DocumentStatus estado)` — búsqueda por identificador excluyendo dados de baja.
 - `findByEstado(DocumentStatus estado, Pageable paginado)` — consulta explícita de dados de baja.
 
@@ -78,8 +81,8 @@ Extracción y hash:
 - `TextHashGenerator`: `String sha256Hex(String textoTranscripto)` (SHA-256, UTF-8, hex minúsculas).
 
 Servicio (`DocumentService`):
-- `DocumentResponse register(MultipartFile file)`
-- `Page<DocumentSummaryResponse> list(DocumentStatus estadoOpcional, DocumentFormat formatoOpcional, Pageable paginado)` — siempre excluye DELETED.
+- `DocumentResponse register(MultipartFile file, DocumentDifficulty dificultad)`
+- `Page<DocumentSummaryResponse> list(DocumentStatus estadoOpcional, DocumentFormat formatoOpcional, DocumentDifficulty dificultadOpcional, Pageable paginado)` — siempre excluye DELETED.
 - `DocumentResponse getById(Long id)` — excluye DELETED: si está dado de baja, responde no encontrado.
 - `Page<DocumentSummaryResponse> listDeleted(Pageable paginado)`
 - `DocumentResponse softDelete(Long id)` — busca incluyendo dados de baja; si ya está DELETED, no cambia nada y devuelve el registro tal cual; si no existe, no encontrado.
@@ -87,33 +90,33 @@ Servicio (`DocumentService`):
 ## 7. Contratos REST y DTOs
 
 DTOs `record`:
-- `DocumentResponse(Long id, String hash, String formato, String textoTranscripto, String topico, String estado, OffsetDateTime fechaAlta)` — detalle y registro.
-- `DocumentSummaryResponse(Long id, String hash, String formato, String topico, String estado, OffsetDateTime fechaAlta)` — listados, sin texto transcripto.
+- `DocumentResponse(Long id, String hash, String formato, String textoTranscripto, String topico, String dificultad, String estado, OffsetDateTime fechaAlta)` — detalle y registro.
+- `DocumentSummaryResponse(Long id, String hash, String formato, String topico, String dificultad, String estado, OffsetDateTime fechaAlta)` — listados, sin texto transcripto.
 - `PageResponse<T>(List<T> contenido, long totalElementos, int totalPaginas, int pagina, int tamano)` — paginación de listados.
 - `ErrorResponse(String codigo, String mensaje)` — errores, nunca con texto transcripto.
 
 Rutas y códigos HTTP:
-- `POST /documents` (multipart, parámetro `file`) → 201 con `DocumentResponse` y encabezado de ubicación al detalle.
-- `GET /documents?estado=&formato=&pagina=&tamano=` → 200 con `PageResponse<DocumentSummaryResponse>`; filtra por estado (Pendiente/Procesado/Error) y formato; nunca incluye dados de baja.
+- `POST /documents` (multipart, parámetros `file` y `dificultad`) → 201 con `DocumentResponse` y encabezado de ubicación al detalle. `dificultad` es obligatoria y debe ser Inicial, Intermedio o Avanzado.
+- `GET /documents?estado=&formato=&dificultad=&pagina=&tamano=` → 200 con `PageResponse<DocumentSummaryResponse>`; filtra por estado (Pendiente/Procesado/Error), formato y dificultad; nunca incluye dados de baja.
 - `GET /documents/deleted?pagina=&tamano=` → 200, solo dados de baja.
 - Paginación por defecto en ambos listados: `pagina=0` (base 0) y `tamano=20`. Valores negativos de `pagina` o `tamano < 1` se rechazan con 400 `ErrorResponse`.
 - `GET /documents/{id}` → 200 con `DocumentResponse`; 404 si no existe o está dado de baja.
 - `DELETE /documents/{id}` → 200 con `DocumentResponse` en estado Eliminado (baja lógica, sin borrado físico); si ya estaba dado de baja, 200 con el mismo registro sin cambios; 404 si no existe.
 
 Errores (sin texto transcripto en el cuerpo ni en logs):
-- 400: falta el archivo; formato no admitido; archivo vacío (0 bytes); sin texto extraíble; filtro con estado o formato no válido.
-- 400 con `ErrorResponse`: valor inválido en `?estado=` (fuera de Pendiente, Procesado, Error) o en `?formato=` (fuera de PDF, DOCX, PPTX, TXT, HTML, MD).
+- 400: falta el archivo; falta la dificultad; dificultad no admitida; formato no admitido; archivo vacío (0 bytes); sin texto extraíble; filtro con estado, formato o dificultad no válido.
+- 400 con `ErrorResponse`: valor inválido en `?estado=` (fuera de Pendiente, Procesado, Error), en `?formato=` (fuera de PDF, DOCX, PPTX, TXT, HTML, MD) o en `?dificultad=` (fuera de Inicial, Intermedio, Avanzado).
 - 404: documento inexistente (y, en el detalle normal, documento dado de baja).
 - Manejador global de errores del controlador que mapea las excepciones de dominio a `ErrorResponse` con mensajes genéricos de la spec («sin resultados», «no encontrado», motivo breve del rechazo).
 
 ## 8. Flujo de registro y protección de logs
 
-1. Llega el archivo. Si falta o tiene 0 bytes → rechazo 400, no se crea nada.
+1. Llega el archivo y la dificultad. Si falta el archivo, tiene 0 bytes, falta la dificultad o la dificultad no es admitida → rechazo 400, no se crea nada.
 2. Se determina el formato por la extensión del nombre; si no es uno de los seis admitidos → rechazo 400.
 3. El extractor obtiene el texto con los readers de Spring AI ya presentes. Si el texto resulta vacío o solo espacios (ej. PDF escaneado sin texto) → rechazo 400, no se crea nada. Si la extracción falla, se rechaza igual, con mensaje genérico.
 4. Se calcula el hash SHA-256 del texto transcripto final.
-5. Se guarda el documento en estado Pendiente, con topico vacío, su hash, formato y fecha de alta. Duplicados: cada registro crea filas independientes, sin control de unicidad.
-6. Logs: solo metadatos (identificador, formato, estado, tamaño en bytes, tipo de error). Nunca el texto transcripto ni fragmentos; las excepciones del extractor se envuelven en un error genérico sin propagar mensajes con contenido.
+5. Se guarda el documento en estado Pendiente, con topico vacío, su hash, formato, dificultad y fecha de alta. Duplicados: cada registro crea filas independientes, sin control de unicidad.
+6. Logs: solo metadatos (identificador, formato, dificultad, estado, tamaño en bytes, tipo de error). Nunca el texto transcripto ni fragmentos; las excepciones del extractor se envuelven en un error genérico sin propagar mensajes con contenido.
 
 ## 9. Configuración requerida y autorizaciones
 
